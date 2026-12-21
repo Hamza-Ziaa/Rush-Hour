@@ -351,6 +351,27 @@ void SetCanvasSize(int width, int height) {            // lets us draw in pixels
     glLoadIdentity();
 }
 
+// Arrow key -> direction number (0 up, 1 down, 2 left, 3 right), or -1 for other keys
+int directionOfKey(int key) {
+    if (key == GLUT_KEY_UP) return 0;
+    if (key == GLUT_KEY_DOWN) return 1;
+    if (key == GLUT_KEY_LEFT) return 2;
+    if (key == GLUT_KEY_RIGHT) return 3;
+    return -1;
+}
+
+void specialKeyDown(int key, int x, int y) {           // an arrow key was pressed
+    int dir = directionOfKey(key);
+    if (screen == SCR_PLAY && dir != -1) {
+        heldDirection = dir;                           // the timer keeps driving while it is held
+        tryMoveTaxi(dirRow[dir], dirCol[dir]);         // and move right now
+    }
+}
+
+void specialKeyUp(int key, int x, int y) {             // an arrow key was released
+    if (directionOfKey(key) == heldDirection) heldDirection = -1;
+}
+
 // Letters, numbers, Space, Enter, Esc
 void normalKeyDown(unsigned char key, int x, int y) {
     if (key == KEY_ESC) {
@@ -363,6 +384,9 @@ void normalKeyDown(unsigned char key, int x, int y) {
 void Timer(int unused) {
     if (screen == SCR_PLAY) {
         tick++;
+        if (heldDirection != -1) {                     // keep driving while an arrow key is held
+            tryMoveTaxi(dirRow[heldDirection], dirCol[heldDirection]);
+        }
     }
     glutPostRedisplay();                               // redraw the window
     glutTimerFunc(TICK_MS, Timer, 0);                  // call us again in 50 ms
@@ -379,6 +403,9 @@ int main(int argc, char* argv[]) {
 
     glutDisplayFunc(GameDisplay);
     glutKeyboardFunc(normalKeyDown);
+    glutIgnoreKeyRepeat(1);                            // we do our own repeating in Timer()
+    glutSpecialFunc(specialKeyDown);
+    glutSpecialUpFunc(specialKeyUp);
     glutTimerFunc(TICK_MS, Timer, 0);
 
     startNewGame();                                    // no menu yet: start playing at once
