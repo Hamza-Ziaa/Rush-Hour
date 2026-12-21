@@ -26,6 +26,10 @@ const int TICK_MS = 50;                // the game clock ticks every 50 ms (20 t
 // Which screen is showing
 const int SCR_MENU = 0, SCR_COLOUR = 1, SCR_NAME = 2, SCR_PLAY = 3, SCR_SCORES = 4, SCR_OVER = 5;
 
+const int TAXI_RED = 0, TAXI_YELLOW = 1;
+const int OBSTACLE_COUNT = 6;          // trees and boxes
+const int WAITING = 4;                 // passengers waiting (always 4, so always 3 to 5)
+
 // Colours {red, green, blue} from 0.0 to 1.0
 float cWhite[3] = { 1, 1, 1 },        cBlack[3] = { 0, 0, 0 };
 float cGrey[3] = { 0.25, 0.25, 0.3 }, cLit[3] = { 1, 0.85, 0.45 };
@@ -43,6 +47,20 @@ int screen = SCR_PLAY;                 // which screen is showing now
 long tick = 0;                         // clock ticks since the game started
 string playerName = "Player";
 int **board = NULL;                    // board[row][col]: 1 = road (white), 0 = building (black)
+
+int taxiRow = 0, taxiCol = 0;          // row 0, column 0 = top-left corner
+int taxiColour = TAXI_YELLOW;
+int taxiDelay = 3;                     // ticks between taxi moves (smaller = faster)
+long lastMoveTick = 0;
+int heldDirection = -1;                // arrow key being held (0-3), -1 = none
+int score = 0;
+bool hitAllowed = true;                // false after a crash until the taxi moves again
+string message = "";                   // short message on the side panel
+
+// Obstacles and passengers: item number i is at (obsRow[i], obsCol[i]) and so on.
+// These arrays are created with "new" when a game starts.
+int *obsRow = NULL, *obsCol = NULL, *obsIsTree = NULL;
+int *pasRow = NULL, *pasCol = NULL;
 
 // ============================================================
 //  2. HELPER FUNCTIONS
@@ -62,6 +80,27 @@ bool isRoad(int r, int c) {
     return board[r][c] == 1;
 }
 
+bool obstacleAt(int r, int c) {
+    for (int i = 0; i < OBSTACLE_COUNT; i++) {
+        if (obsRow[i] == r && obsCol[i] == c) return true;
+    }
+    return false;
+}
+
+int passengerAt(int r, int c) {        // passenger number at (r, c), or -1 if nobody is there
+    for (int i = 0; i < WAITING; i++) {
+        if (pasRow[i] == r && pasCol[i] == c) return i;
+    }
+    return -1;
+}
+
+// A cell is free if it is a road and nothing is standing on it
+bool cellIsFree(int r, int c) {
+    if (!isRoad(r, c) || obstacleAt(r, c) || passengerAt(r, c) != -1) return false;
+    if (r == taxiRow && c == taxiCol) return false;
+    return true;
+}
+
 // ============================================================
 //  3. CREATING AND DELETING THE GAME OBJECTS (dynamic memory)
 // ============================================================
@@ -72,6 +111,11 @@ void createGameMemory() {
     for (int r = 0; r < ROWS; r++) {
         board[r] = new int[COLS];      // ... each pointing to an array of COLS numbers
     }
+    obsRow = new int[OBSTACLE_COUNT];
+    obsCol = new int[OBSTACLE_COUNT];
+    obsIsTree = new int[OBSTACLE_COUNT];
+    pasRow = new int[WAITING];
+    pasCol = new int[WAITING];
 }
 
 void freeGameMemory() {                // safe to call more than once
@@ -82,6 +126,9 @@ void freeGameMemory() {                // safe to call more than once
         delete[] board;                // ... then the array of rows
         board = NULL;
     }
+    delete[] obsRow;  delete[] obsCol;  delete[] obsIsTree;
+    delete[] pasRow;  delete[] pasCol;
+    obsRow = obsCol = obsIsTree = pasRow = pasCol = NULL;
 }
 
 // The city: 3x3 blocks of buildings with 2-cell-wide roads between them.
@@ -95,33 +142,246 @@ void buildBoard() {
     }
 }
 
+// Obstacles go on random road cells. No two obstacles may touch (not even diagonally),
+// so a road can never be blocked completely.
+void placeObstacles() {
+    for (int i = 0; i < OBSTACLE_COUNT; i++) {
+        obsRow[i] = -1;                // -1 = not placed yet
+        obsCol[i] = -1;
+    }
+    for (int i = 0; i < OBSTACLE_COUNT; i++) {
+        int r, c;
+        bool ok;
+        do {
+            r = randomBelow(ROWS);
+            c = randomBelow(COLS);
+            ok = isRoad(r, c) && (r + c > 4);          // a road, and not near the taxi's start
+            for (int j = 0; j < i; j++) {
+                if (abs(obsRow[j] - r) <= 1 && abs(obsCol[j] - c) <= 1) ok = false;
+            }
+        } while (!ok);                                 // try again until the place is OK
+        obsRow[i] = r;
+        obsCol[i] = c;
+        obsIsTree[i] = (i % 2 == 0) ? 1 : 0;           // trees and boxes take turns
+    }
+}
+
+// Puts passenger number i on a random free cell, at least 4 cells away from the taxi
+void spawnPassenger(int i) {
+    pasRow[i] = -1;                    // forget the old place first
+    pasCol[i] = -1;
+    int r, c;
+    do {
+        r = randomBelow(ROWS);
+        c = randomBelow(COLS);
+    } while (!cellIsFree(r, c) || distanceBetween(r, c, taxiRow, taxiCol) < 4);
+    pasRow[i] = r;
+    pasCol[i] = c;
+}
+
 void startNewGame() {
     freeGameMemory();                  // in case an old game is still in memory
     createGameMemory();
     buildBoard();
     tick = 0;
+    taxiRow = 0;
+    taxiCol = 0;
+    heldDirection = -1;
+    lastMoveTick = 0;
+    score = 0;
+    hitAllowed = true;
+    message = "Good luck!";
+    if (taxiColour == TAXI_YELLOW) taxiDelay = 3;      // the yellow taxi is faster ...
+    else taxiDelay = 5;                                // ... than the red one
+    placeObstacles();
+    for (int i = 0; i < WAITING; i++) {
+        pasRow[i] = -1;
+        pasCol[i] = -1;
+    }
+    for (int i = 0; i < WAITING; i++) {
+        spawnPassenger(i);
+    }
     screen = SCR_PLAY;
+}
+
+// ============================================================
+//  4. GAMEPLAY
+// ============================================================
+
+// Takes points off for a crash. hitAllowed makes sure one crash is counted only once:
+// it stays false until the taxi really moves again.
+void crash(int points, string text) {
+    if (hitAllowed) {
+        score = score - points;
+        hitAllowed = false;
+        message = text;
+    }
+}
+
+// Tries to move the taxi one cell (called when an arrow key is pressed or held)
+void tryMoveTaxi(int dRow, int dCol) {
+    if (tick - lastMoveTick < taxiDelay) return;       // speed limit
+    int newRow = taxiRow + dRow;
+    int newCol = taxiCol + dCol;
+    if (!isRoad(newRow, newCol)) return;               // buildings and the edge: just cannot go
+    lastMoveTick = tick;
+
+    // yellow loses more points on obstacles, red loses more on cars
+    int obstaclePenalty = (taxiColour == TAXI_RED) ? 2 : 4;
+
+    if (obstacleAt(newRow, newCol)) {
+        crash(obstaclePenalty, "Hit obstacle -" + Num2Str(obstaclePenalty));
+        return;                                        // the taxi stays where it is
+    }
+    if (passengerAt(newRow, newCol) != -1) {
+        crash(5, "Hit a person -5");
+        return;
+    }
+    taxiRow = newRow;                                  // nothing in the way: move
+    taxiCol = newCol;
+    hitAllowed = true;                                 // the next crash counts again
 }
 
 // ============================================================
 //  5. DRAWING  (pixel (0,0) is the bottom-left of the window; board row 0 is the TOP row)
 // ============================================================
 
+int cellX(int c) { return BOARD_X + c * CELL; }
+int cellY(int r) { return BOARD_Y + (ROWS - 1 - r) * CELL; }
+
+// Roads are white squares; buildings are black squares with four windows (some lit)
+void drawBoard() {
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            int x = cellX(c), y = cellY(r);
+            if (board[r][c] == 1) {
+                DrawSquare(x, y, CELL, cWhite);
+            }
+            else {
+                DrawSquare(x, y, CELL, cBlack);
+                for (int w = 0; w < 4; w++) {
+                    float *windowColour = ((r * 3 + c * 5 + w) % 4 == 0) ? cLit : cGrey;
+                    DrawSquare(x + 5 + (w % 2) * 13, y + 5 + (w / 2) * 13, 7, windowColour);
+                }
+            }
+        }
+    }
+}
+
+// A car: a rectangle with a window, two wheels and (for the taxi) a roof sign
+void drawCar(int x, int y, float *colour, bool isTaxi) {
+    DrawRectangle(x + 2, y + 6, CELL - 4, 16, colour);
+    DrawRectangle(x + 9, y + 10, 12, 8, cSky);
+    DrawCircle(x + 8, y + 6, 4, cBlack);
+    DrawCircle(x + CELL - 8, y + 6, 4, cBlack);
+    if (isTaxi) DrawRectangle(x + 12, y + 21, 6, 4, cWhite);
+}
+
+// A passenger: a stick figure
+void drawPassenger(int x, int y) {
+    int cx = x + CELL / 2;
+    DrawCircle(cx, y + 23, 3.5, cPink);                    // head
+    DrawLine(cx, y + 19, cx, y + 11, 3, cPink);            // body
+    DrawLine(cx - 5, y + 16, cx + 5, y + 16, 3, cPink);    // arms
+    DrawLine(cx, y + 11, cx - 4, y + 4, 3, cPink);         // legs
+    DrawLine(cx, y + 11, cx + 4, y + 4, 3, cPink);
+}
+
+// An obstacle: a tree or a box
+void drawObstacle(int x, int y, int isTree) {
+    if (isTree == 1) {
+        DrawRectangle(x + 12, y + 3, 6, 10, cBrown);       // trunk
+        DrawCircle(x + 15, y + 19, 9, cLeaf);              // leaves
+    }
+    else {
+        DrawSquare(x + 5, y + 5, 20, cBrown);
+        DrawLine(x + 5, y + 5, x + 25, y + 25, 2, cBlack);
+        DrawLine(x + 5, y + 25, x + 25, y + 5, 2, cBlack);
+    }
+}
+
+// Everything that stands on the board
+void drawObjects() {
+    for (int i = 0; i < OBSTACLE_COUNT; i++) {
+        drawObstacle(cellX(obsCol[i]), cellY(obsRow[i]), obsIsTree[i]);
+    }
+    for (int i = 0; i < WAITING; i++) {
+        drawPassenger(cellX(pasCol[i]), cellY(pasRow[i]));
+    }
+    if (taxiColour == TAXI_RED) drawCar(cellX(taxiCol), cellY(taxiRow), cRed, true);
+    else drawCar(cellX(taxiCol), cellY(taxiRow), cYellow, true);
+}
+
+// The panel on the right
+void drawSidePanel() {
+    int x = 668;
+    DrawRectangle(650, BOARD_Y, 290, ROWS * CELL, cPanel);
+    DrawString(x, 600, "Player: " + playerName, cWhite);
+    if (taxiColour == TAXI_RED) DrawString(x, 565, "Taxi: Red", cRed);
+    else DrawString(x, 565, "Taxi: Yellow", cYellow);
+    DrawString(x, 515, "Score: " + Num2Str(score), cWhite);
+    DrawString(x, 260, message, cOrange);
+    DrawString(x, 120, "Arrows: drive", cWhite);
+    DrawString(x, 90, "Esc: quit", cWhite);
+}
+
+// GLUT calls this every time the window must be redrawn
+void GameDisplay() {
+    glClearColor(cBackground[0], cBackground[1], cBackground[2], 1.0);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    if (screen == SCR_PLAY) {
+        DrawString(BOARD_X, 655, "RUSH HOUR", cYellow);
+        drawBoard();
+        drawObjects();
+        drawSidePanel();
+    }
+    glutSwapBuffers();
+}
+
 // ============================================================
 //  6. KEYBOARD, TIMER AND main()
 // ============================================================
 
-// TEMPORARY main: prints the city as text (# = building, . = road).
-// Step 4 replaces it with the real main().
-int main() {
-    startNewGame();
-    for (int r = 0; r < ROWS; r++) {
-        for (int c = 0; c < COLS; c++) {
-            if (board[r][c] == 1) cout << '.';
-            else cout << '#';
-        }
-        cout << endl;
+void SetCanvasSize(int width, int height) {            // lets us draw in pixels
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0, width, 0, height, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+}
+
+// Letters, numbers, Space, Enter, Esc
+void normalKeyDown(unsigned char key, int x, int y) {
+    if (key == KEY_ESC) {
+        freeGameMemory();
+        exit(0);
     }
-    freeGameMemory();
+}
+
+// GLUT calls this every 50 ms: the heartbeat of the game
+void Timer(int unused) {
+    if (screen == SCR_PLAY) {
+        tick++;
+    }
+    glutPostRedisplay();                               // redraw the window
+    glutTimerFunc(TICK_MS, Timer, 0);                  // call us again in 50 ms
+}
+
+int main(int argc, char* argv[]) {
+    InitRandomizer();                                  // different random numbers every run
+    glutInit(&argc, argv);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
+    glutInitWindowPosition(40, 20);
+    glutInitWindowSize(WINDOW_W, WINDOW_H);
+    glutCreateWindow("Rush Hour");
+    SetCanvasSize(WINDOW_W, WINDOW_H);
+
+    glutDisplayFunc(GameDisplay);
+    glutKeyboardFunc(normalKeyDown);
+    glutTimerFunc(TICK_MS, Timer, 0);
+
+    startNewGame();                                    // no menu yet: start playing at once
+    glutMainLoop();
     return 0;
 }
