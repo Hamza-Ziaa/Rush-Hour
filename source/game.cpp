@@ -57,9 +57,51 @@ int distanceBetween(int r1, int c1, int r2, int c2) {
     return abs(r1 - r2) + abs(c1 - c2);
 }
 
+bool isRoad(int r, int c) {
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false;   // outside the board
+    return board[r][c] == 1;
+}
+
 // ============================================================
 //  3. CREATING AND DELETING THE GAME OBJECTS (dynamic memory)
 // ============================================================
+
+// Reserves memory with "new". freeGameMemory() gives it back with "delete".
+void createGameMemory() {
+    board = new int*[ROWS];            // an array of ROWS pointers ...
+    for (int r = 0; r < ROWS; r++) {
+        board[r] = new int[COLS];      // ... each pointing to an array of COLS numbers
+    }
+}
+
+void freeGameMemory() {                // safe to call more than once
+    if (board != NULL) {
+        for (int r = 0; r < ROWS; r++) {
+            delete[] board[r];         // delete every row first ...
+        }
+        delete[] board;                // ... then the array of rows
+        board = NULL;
+    }
+}
+
+// The city: 3x3 blocks of buildings with 2-cell-wide roads between them.
+// A cell is a building when both its row and column are in the "block" part of each group of 5.
+void buildBoard() {
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            if (r % 5 >= 2 && c % 5 >= 2) board[r][c] = 0;   // building
+            else board[r][c] = 1;                            // road
+        }
+    }
+}
+
+void startNewGame() {
+    freeGameMemory();                  // in case an old game is still in memory
+    createGameMemory();
+    buildBoard();
+    tick = 0;
+    screen = SCR_PLAY;
+}
 
 // ============================================================
 //  5. DRAWING  (pixel (0,0) is the bottom-left of the window; board row 0 is the TOP row)
@@ -69,8 +111,17 @@ int distanceBetween(int r1, int c1, int r2, int c2) {
 //  6. KEYBOARD, TIMER AND main()
 // ============================================================
 
-// TEMPORARY main: only so the file compiles after commit 1.
+// TEMPORARY main: prints the city as text (# = building, . = road).
 // Step 4 replaces it with the real main().
 int main() {
+    startNewGame();
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            if (board[r][c] == 1) cout << '.';
+            else cout << '#';
+        }
+        cout << endl;
+    }
+    freeGameMemory();
     return 0;
 }
