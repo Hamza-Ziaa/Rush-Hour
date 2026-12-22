@@ -107,6 +107,40 @@ void startNewGame() {
 //  5. DRAWING  (pixel (0,0) is the bottom-left of the window; board row 0 is the TOP row)
 // ============================================================
 
+int cellX(int c) { return BOARD_X + c * CELL; }
+int cellY(int r) { return BOARD_Y + (ROWS - 1 - r) * CELL; }
+
+// Roads are white squares; buildings are black squares with four windows (some lit)
+void drawBoard() {
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            int x = cellX(c), y = cellY(r);
+            if (board[r][c] == 1) {
+                DrawSquare(x, y, CELL, cWhite);
+            }
+            else {
+                DrawSquare(x, y, CELL, cBlack);
+                for (int w = 0; w < 4; w++) {
+                    float *windowColour = ((r * 3 + c * 5 + w) % 4 == 0) ? cLit : cGrey;
+                    DrawSquare(x + 5 + (w % 2) * 13, y + 5 + (w / 2) * 13, 7, windowColour);
+                }
+            }
+        }
+    }
+}
+
+// GLUT calls this every time the window must be redrawn
+void GameDisplay() {
+    glClearColor(cBackground[0], cBackground[1], cBackground[2], 1.0);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    if (screen == SCR_PLAY) {
+        DrawString(BOARD_X, 655, "RUSH HOUR", cYellow);
+        drawBoard();
+    }
+    glutSwapBuffers();
+}
+
 // ============================================================
 //  6. KEYBOARD, TIMER AND main()
 // ============================================================
