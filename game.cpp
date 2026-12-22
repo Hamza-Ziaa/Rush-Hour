@@ -145,17 +145,45 @@ void GameDisplay() {
 //  6. KEYBOARD, TIMER AND main()
 // ============================================================
 
-// TEMPORARY main: prints the city as text (# = building, . = road).
-// Step 4 replaces it with the real main().
-int main() {
-    startNewGame();
-    for (int r = 0; r < ROWS; r++) {
-        for (int c = 0; c < COLS; c++) {
-            if (board[r][c] == 1) cout << '.';
-            else cout << '#';
-        }
-        cout << endl;
+void SetCanvasSize(int width, int height) {            // lets us draw in pixels
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0, width, 0, height, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+}
+
+// Letters, numbers, Space, Enter, Esc
+void normalKeyDown(unsigned char key, int x, int y) {
+    if (key == KEY_ESC) {
+        freeGameMemory();
+        exit(0);
     }
-    freeGameMemory();
+}
+
+// GLUT calls this every 50 ms: the heartbeat of the game
+void Timer(int unused) {
+    if (screen == SCR_PLAY) {
+        tick++;
+    }
+    glutPostRedisplay();                               // redraw the window
+    glutTimerFunc(TICK_MS, Timer, 0);                  // call us again in 50 ms
+}
+
+int main(int argc, char* argv[]) {
+    InitRandomizer();                                  // different random numbers every run
+    glutInit(&argc, argv);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
+    glutInitWindowPosition(40, 20);
+    glutInitWindowSize(WINDOW_W, WINDOW_H);
+    glutCreateWindow("Rush Hour");
+    SetCanvasSize(WINDOW_W, WINDOW_H);
+
+    glutDisplayFunc(GameDisplay);
+    glutKeyboardFunc(normalKeyDown);
+    glutTimerFunc(TICK_MS, Timer, 0);
+
+    startNewGame();                                    // no menu yet: start playing at once
+    glutMainLoop();
     return 0;
 }
