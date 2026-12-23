@@ -230,6 +230,63 @@ void drawBoard() {
     }
 }
 
+// A car: a rectangle with a window, two wheels and (for the taxi) a roof sign
+void drawCar(int x, int y, float *colour, bool isTaxi) {
+    DrawRectangle(x + 2, y + 6, CELL - 4, 16, colour);
+    DrawRectangle(x + 9, y + 10, 12, 8, cSky);
+    DrawCircle(x + 8, y + 6, 4, cBlack);
+    DrawCircle(x + CELL - 8, y + 6, 4, cBlack);
+    if (isTaxi) DrawRectangle(x + 12, y + 21, 6, 4, cWhite);
+}
+
+// A passenger: a stick figure
+void drawPassenger(int x, int y) {
+    int cx = x + CELL / 2;
+    DrawCircle(cx, y + 23, 3.5, cPink);                    // head
+    DrawLine(cx, y + 19, cx, y + 11, 3, cPink);            // body
+    DrawLine(cx - 5, y + 16, cx + 5, y + 16, 3, cPink);    // arms
+    DrawLine(cx, y + 11, cx - 4, y + 4, 3, cPink);         // legs
+    DrawLine(cx, y + 11, cx + 4, y + 4, 3, cPink);
+}
+
+// An obstacle: a tree or a box
+void drawObstacle(int x, int y, int isTree) {
+    if (isTree == 1) {
+        DrawRectangle(x + 12, y + 3, 6, 10, cBrown);       // trunk
+        DrawCircle(x + 15, y + 19, 9, cLeaf);              // leaves
+    }
+    else {
+        DrawSquare(x + 5, y + 5, 20, cBrown);
+        DrawLine(x + 5, y + 5, x + 25, y + 25, 2, cBlack);
+        DrawLine(x + 5, y + 25, x + 25, y + 5, 2, cBlack);
+    }
+}
+
+// Everything that stands on the board
+void drawObjects() {
+    for (int i = 0; i < OBSTACLE_COUNT; i++) {
+        drawObstacle(cellX(obsCol[i]), cellY(obsRow[i]), obsIsTree[i]);
+    }
+    for (int i = 0; i < WAITING; i++) {
+        drawPassenger(cellX(pasCol[i]), cellY(pasRow[i]));
+    }
+    if (taxiColour == TAXI_RED) drawCar(cellX(taxiCol), cellY(taxiRow), cRed, true);
+    else drawCar(cellX(taxiCol), cellY(taxiRow), cYellow, true);
+}
+
+// The panel on the right
+void drawSidePanel() {
+    int x = 668;
+    DrawRectangle(650, BOARD_Y, 290, ROWS * CELL, cPanel);
+    DrawString(x, 600, "Player: " + playerName, cWhite);
+    if (taxiColour == TAXI_RED) DrawString(x, 565, "Taxi: Red", cRed);
+    else DrawString(x, 565, "Taxi: Yellow", cYellow);
+    DrawString(x, 515, "Score: " + Num2Str(score), cWhite);
+    DrawString(x, 260, message, cOrange);
+    DrawString(x, 120, "Arrows: drive", cWhite);
+    DrawString(x, 90, "Esc: quit", cWhite);
+}
+
 // GLUT calls this every time the window must be redrawn
 void GameDisplay() {
     glClearColor(cBackground[0], cBackground[1], cBackground[2], 1.0);
@@ -238,6 +295,8 @@ void GameDisplay() {
     if (screen == SCR_PLAY) {
         DrawString(BOARD_X, 655, "RUSH HOUR", cYellow);
         drawBoard();
+        drawObjects();
+        drawSidePanel();
     }
     glutSwapBuffers();
 }
