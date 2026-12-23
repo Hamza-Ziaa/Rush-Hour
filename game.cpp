@@ -205,6 +205,44 @@ void startNewGame() {
 }
 
 // ============================================================
+//  4. GAMEPLAY
+// ============================================================
+
+// Takes points off for a crash. hitAllowed makes sure one crash is counted only once:
+// it stays false until the taxi really moves again.
+void crash(int points, string text) {
+    if (hitAllowed) {
+        score = score - points;
+        hitAllowed = false;
+        message = text;
+    }
+}
+
+// Tries to move the taxi one cell (called when an arrow key is pressed or held)
+void tryMoveTaxi(int dRow, int dCol) {
+    if (tick - lastMoveTick < taxiDelay) return;       // speed limit
+    int newRow = taxiRow + dRow;
+    int newCol = taxiCol + dCol;
+    if (!isRoad(newRow, newCol)) return;               // buildings and the edge: just cannot go
+    lastMoveTick = tick;
+
+    // yellow loses more points on obstacles, red loses more on cars
+    int obstaclePenalty = (taxiColour == TAXI_RED) ? 2 : 4;
+
+    if (obstacleAt(newRow, newCol)) {
+        crash(obstaclePenalty, "Hit obstacle -" + Num2Str(obstaclePenalty));
+        return;                                        // the taxi stays where it is
+    }
+    if (passengerAt(newRow, newCol) != -1) {
+        crash(5, "Hit a person -5");
+        return;
+    }
+    taxiRow = newRow;                                  // nothing in the way: move
+    taxiCol = newCol;
+    hitAllowed = true;                                 // the next crash counts again
+}
+
+// ============================================================
 //  5. DRAWING  (pixel (0,0) is the bottom-left of the window; board row 0 is the TOP row)
 // ============================================================
 
