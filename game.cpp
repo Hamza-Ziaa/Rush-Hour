@@ -218,6 +218,13 @@ void startNewGame() {
     screen = SCR_PLAY;
 }
 
+// Called when the 3 minutes are over
+void finishGame() {
+    wonGame = (score >= WIN_SCORE);
+    freeGameMemory();
+    screen = SCR_OVER;
+}
+
 // ============================================================
 //  4. GAMEPLAY
 // ============================================================
@@ -267,6 +274,32 @@ void chooseDestination(int pickRow, int pickCol) {
              || (r == pickRow && c == pickCol) || distanceBetween(r, c, taxiRow, taxiCol) < 5);
     destRow = r;
     destCol = c;
+}
+
+// Spacebar: pick up a passenger or drop the passenger off
+void pickUpOrDrop() {
+    if (carrying) {
+        if (taxiRow == destRow && taxiCol == destCol) {        // we may only drop at the destination
+            carrying = false;
+            score = score + 10;
+            delivered++;
+            message = "Dropped off +10";
+        }
+        else {
+            message = "Not the destination!";
+        }
+        return;
+    }
+    for (int i = 0; i < WAITING; i++) {                        // look for a person next to the taxi
+        if (distanceBetween(pasRow[i], pasCol[i], taxiRow, taxiCol) == 1) {
+            chooseDestination(pasRow[i], pasCol[i]);
+            carrying = true;
+            spawnPassenger(i);                                 // a new person appears: 4 always wait
+            message = "Passenger picked up";
+            return;
+        }
+    }
+    message = "No passenger nearby";
 }
 
 // ============================================================
@@ -407,6 +440,10 @@ void normalKeyDown(unsigned char key, int x, int y) {
     if (key == KEY_ESC) {
         freeGameMemory();
         exit(0);
+    }
+    if (screen == SCR_PLAY && key == ' ') pickUpOrDrop();
+    else if (screen == SCR_OVER && key == 13) {
+        startNewGame();                                // play again
     }
 }
 
