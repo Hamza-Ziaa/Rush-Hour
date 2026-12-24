@@ -29,6 +29,8 @@ const int SCR_MENU = 0, SCR_COLOUR = 1, SCR_NAME = 2, SCR_PLAY = 3, SCR_SCORES =
 const int TAXI_RED = 0, TAXI_YELLOW = 1;
 const int OBSTACLE_COUNT = 6;          // trees and boxes
 const int WAITING = 4;                 // passengers waiting (always 4, so always 3 to 5)
+const int GAME_SECONDS = 180;          // 3 minutes
+const int WIN_SCORE = 100;
 
 // Colours {red, green, blue} from 0.0 to 1.0
 float cWhite[3] = { 1, 1, 1 },        cBlack[3] = { 0, 0, 0 };
@@ -61,6 +63,12 @@ string message = "";                   // short message on the side panel
 // These arrays are created with "new" when a game starts.
 int *obsRow = NULL, *obsCol = NULL, *obsIsTree = NULL;
 int *pasRow = NULL, *pasCol = NULL;
+bool carrying = false;                 // is a passenger inside the taxi?
+int destRow = 0, destCol = 0;          // the GREEN destination
+int delivered = 0;
+time_t startTime;
+int timeLeft = GAME_SECONDS;
+bool wonGame = false;
 
 // ============================================================
 //  2. HELPER FUNCTIONS
@@ -98,6 +106,7 @@ int passengerAt(int r, int c) {        // passenger number at (r, c), or -1 if n
 bool cellIsFree(int r, int c) {
     if (!isRoad(r, c) || obstacleAt(r, c) || passengerAt(r, c) != -1) return false;
     if (r == taxiRow && c == taxiCol) return false;
+    if (carrying && r == destRow && c == destCol) return false;
     return true;
 }
 
@@ -184,6 +193,11 @@ void startNewGame() {
     createGameMemory();
     buildBoard();
     tick = 0;
+    carrying = false;
+    delivered = 0;
+    wonGame = false;
+    startTime = time(NULL);
+    timeLeft = GAME_SECONDS;
     taxiRow = 0;
     taxiCol = 0;
     heldDirection = -1;
@@ -240,6 +254,19 @@ void tryMoveTaxi(int dRow, int dCol) {
     taxiRow = newRow;                                  // nothing in the way: move
     taxiCol = newCol;
     hitAllowed = true;                                 // the next crash counts again
+}
+
+// Picks the destination for a passenger picked up at (pickRow, pickCol): a road cell that is
+// not an obstacle, not the pickup place and at least 5 cells from the taxi.
+void chooseDestination(int pickRow, int pickCol) {
+    int r, c;
+    do {
+        r = randomBelow(ROWS);
+        c = randomBelow(COLS);
+    } while (!isRoad(r, c) || obstacleAt(r, c) || passengerAt(r, c) != -1
+             || (r == pickRow && c == pickCol) || distanceBetween(r, c, taxiRow, taxiCol) < 5);
+    destRow = r;
+    destCol = c;
 }
 
 // ============================================================
@@ -302,6 +329,9 @@ void drawObstacle(int x, int y, int isTree) {
 
 // Everything that stands on the board
 void drawObjects() {
+    if (carrying) {                                        // the destination: a GREEN square
+        DrawSquare(cellX(destCol) + 1, cellY(destRow) + 1, CELL - 2, cGreen);
+    }
     for (int i = 0; i < OBSTACLE_COUNT; i++) {
         drawObstacle(cellX(obsCol[i]), cellY(obsRow[i]), obsIsTree[i]);
     }
