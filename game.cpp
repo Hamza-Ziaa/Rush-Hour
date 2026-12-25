@@ -31,6 +31,8 @@ const int OBSTACLE_COUNT = 6;          // trees and boxes
 const int WAITING = 4;                 // passengers waiting (always 4, so always 3 to 5)
 const int GAME_SECONDS = 180;          // 3 minutes
 const int WIN_SCORE = 100;
+const int START_CARS = 3;              // other cars at the start
+const int MAX_CARS = 12;
 
 // Colours {red, green, blue} from 0.0 to 1.0
 float cWhite[3] = { 1, 1, 1 },        cBlack[3] = { 0, 0, 0 };
@@ -40,6 +42,10 @@ float cPanel[3] = { 0.13, 0.15, 0.25 }, cYellow[3] = { 1, 0.82, 0 };
 float cRed[3] = { 0.9, 0.1, 0.1 },    cGreen[3] = { 0.1, 0.8, 0.25 };
 float cOrange[3] = { 1, 0.6, 0.1 },   cPink[3] = { 1, 0.3, 0.65 };
 float cBrown[3] = { 0.6, 0.38, 0.15 }, cLeaf[3] = { 0.12, 0.55, 0.18 };
+// Other cars: none of them is red or yellow
+float cBlue[3] = { 0.2, 0.45, 0.95 }, cViolet[3] = { 0.6, 0.3, 0.85 };
+float cTeal[3] = { 0.1, 0.65, 0.6 },  cNavy[3] = { 0.12, 0.2, 0.55 };
+float *carPalette[4] = { cBlue, cViolet, cTeal, cNavy };
 
 // Directions: 0 = up, 1 = down, 2 = left, 3 = right
 int dirRow[4] = { -1, 1, 0, 0 };       // how the row changes
@@ -69,6 +75,10 @@ int delivered = 0;
 time_t startTime;
 int timeLeft = GAME_SECONDS;
 bool wonGame = false;
+// Other cars: car number i is at (carRow[i], carCol[i]) and moves in direction carDir[i]
+int *carRow = NULL, *carCol = NULL, *carDir = NULL, *carColour = NULL, *carNear = NULL;
+int carCount = 0;
+int carDelay = 14;                     // ticks between car moves (smaller = faster)
 
 // ============================================================
 //  2. HELPER FUNCTIONS
@@ -102,11 +112,19 @@ int passengerAt(int r, int c) {        // passenger number at (r, c), or -1 if n
     return -1;
 }
 
+int carAt(int r, int c) {              // car number at (r, c), or -1
+    for (int i = 0; i < carCount; i++) {
+        if (carRow[i] == r && carCol[i] == c) return i;
+    }
+    return -1;
+}
+
 // A cell is free if it is a road and nothing is standing on it
 bool cellIsFree(int r, int c) {
     if (!isRoad(r, c) || obstacleAt(r, c) || passengerAt(r, c) != -1) return false;
     if (r == taxiRow && c == taxiCol) return false;
     if (carrying && r == destRow && c == destCol) return false;
+    if (carAt(r, c) != -1) return false;
     return true;
 }
 
@@ -125,6 +143,11 @@ void createGameMemory() {
     obsIsTree = new int[OBSTACLE_COUNT];
     pasRow = new int[WAITING];
     pasCol = new int[WAITING];
+    carRow = new int[MAX_CARS];
+    carCol = new int[MAX_CARS];
+    carDir = new int[MAX_CARS];
+    carColour = new int[MAX_CARS];
+    carNear = new int[MAX_CARS];
 }
 
 void freeGameMemory() {                // safe to call more than once
@@ -138,6 +161,9 @@ void freeGameMemory() {                // safe to call more than once
     delete[] obsRow;  delete[] obsCol;  delete[] obsIsTree;
     delete[] pasRow;  delete[] pasCol;
     obsRow = obsCol = obsIsTree = pasRow = pasCol = NULL;
+    delete[] carRow;  delete[] carCol;  delete[] carDir;
+    delete[] carColour;  delete[] carNear;
+    carRow = carCol = carDir = carColour = carNear = NULL;
 }
 
 // The city: 3x3 blocks of buildings with 2-cell-wide roads between them.
@@ -188,11 +214,27 @@ void spawnPassenger(int i) {
     pasCol[i] = c;
 }
 
+// Puts car number i on a random free cell, at least 5 cells away from the taxi
+void spawnCar(int i) {
+    int r, c;
+    do {
+        r = randomBelow(ROWS);
+        c = randomBelow(COLS);
+    } while (!cellIsFree(r, c) || distanceBetween(r, c, taxiRow, taxiCol) < 5);
+    carRow[i] = r;
+    carCol[i] = c;
+    carDir[i] = randomBelow(4);
+    carColour[i] = randomBelow(4);     // an index into carPalette
+    carNear[i] = 0;
+}
+
 void startNewGame() {
     freeGameMemory();                  // in case an old game is still in memory
     createGameMemory();
     buildBoard();
     tick = 0;
+    carCount = 0;
+    carDelay = 14;
     carrying = false;
     delivered = 0;
     wonGame = false;
@@ -214,6 +256,10 @@ void startNewGame() {
     }
     for (int i = 0; i < WAITING; i++) {
         spawnPassenger(i);
+    }
+    for (int i = 0; i < START_CARS; i++) {
+        spawnCar(carCount);
+        carCount++;
     }
     screen = SCR_PLAY;
 }
@@ -370,6 +416,9 @@ void drawObjects() {
     }
     for (int i = 0; i < WAITING; i++) {
         drawPassenger(cellX(pasCol[i]), cellY(pasRow[i]));
+    }
+    for (int i = 0; i < carCount; i++) {
+        drawCar(cellX(carCol[i]), cellY(carRow[i]), carPalette[carColour[i]], false);
     }
     if (taxiColour == TAXI_RED) drawCar(cellX(taxiCol), cellY(taxiRow), cRed, true);
     else drawCar(cellX(taxiCol), cellY(taxiRow), cYellow, true);
