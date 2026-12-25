@@ -285,6 +285,22 @@ void crash(int points, string text) {
     }
 }
 
+// +1 point when the taxi overtakes a car (gets right next to it). carNear[i] remembers that
+// this car was already counted; it is cleared when the taxi is 3 or more cells away.
+void checkOvertakes() {
+    for (int i = 0; i < carCount; i++) {
+        int d = distanceBetween(carRow[i], carCol[i], taxiRow, taxiCol);
+        if (d == 1 && carNear[i] == 0) {
+            score = score + 1;
+            carNear[i] = 1;
+            message = "Overtake +1";
+        }
+        else if (d >= 3) {
+            carNear[i] = 0;
+        }
+    }
+}
+
 // Tries to move the taxi one cell (called when an arrow key is pressed or held)
 void tryMoveTaxi(int dRow, int dCol) {
     if (tick - lastMoveTick < taxiDelay) return;       // speed limit
@@ -295,10 +311,15 @@ void tryMoveTaxi(int dRow, int dCol) {
 
     // yellow loses more points on obstacles, red loses more on cars
     int obstaclePenalty = (taxiColour == TAXI_RED) ? 2 : 4;
+    int carPenalty = (taxiColour == TAXI_RED) ? 3 : 2;
 
     if (obstacleAt(newRow, newCol)) {
         crash(obstaclePenalty, "Hit obstacle -" + Num2Str(obstaclePenalty));
         return;                                        // the taxi stays where it is
+    }
+    if (carAt(newRow, newCol) != -1) {
+        crash(carPenalty, "Hit a car -" + Num2Str(carPenalty));
+        return;
     }
     if (passengerAt(newRow, newCol) != -1) {
         crash(5, "Hit a person -5");
@@ -307,6 +328,7 @@ void tryMoveTaxi(int dRow, int dCol) {
     taxiRow = newRow;                                  // nothing in the way: move
     taxiCol = newCol;
     hitAllowed = true;                                 // the next crash counts again
+    checkOvertakes();
 }
 
 // Picks the destination for a passenger picked up at (pickRow, pickCol): a road cell that is
@@ -330,6 +352,14 @@ void pickUpOrDrop() {
             score = score + 10;
             delivered++;
             message = "Dropped off +10";
+            if (delivered % 2 == 0) {                          // every 2 deliveries: harder!
+                if (carCount < MAX_CARS) {
+                    spawnCar(carCount);                        // one more car ...
+                    carCount++;
+                }
+                if (carDelay > 4) carDelay = carDelay - 2;     // ... and all cars get faster
+                message = "Level up! +10";
+            }
         }
         else {
             message = "Not the destination!";
