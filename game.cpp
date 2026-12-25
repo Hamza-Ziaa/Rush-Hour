@@ -348,6 +348,42 @@ void pickUpOrDrop() {
     message = "No passenger nearby";
 }
 
+// Returns a random direction in which a car at (r, c) can move, or -1 if it is boxed in
+int freeDirection(int r, int c) {
+    int start = randomBelow(4);
+    for (int k = 0; k < 4; k++) {
+        int d = (start + k) % 4;
+        if (cellIsFree(r + dirRow[d], c + dirCol[d])) return d;
+    }
+    return -1;
+}
+
+// Moves one car one cell. row, col and dir are POINTERS to this car's data in the arrays,
+// so writing *row = ... changes the real car.
+void moveOneCar(int *row, int *col, int *dir) {
+    int newRow = *row + dirRow[*dir];
+    int newCol = *col + dirCol[*dir];
+    if (newRow == taxiRow && newCol == taxiCol) {
+        crash((taxiColour == TAXI_RED) ? 3 : 2, "Car hit you");
+    }
+    // turn when blocked, and now and then (1 time in 8) just to wander around
+    if (!cellIsFree(newRow, newCol) || randomBelow(8) == 0) {
+        int d = freeDirection(*row, *col);
+        if (d == -1) return;                           // boxed in: wait a moment
+        *dir = d;
+        newRow = *row + dirRow[d];
+        newCol = *col + dirCol[d];
+    }
+    *row = newRow;
+    *col = newCol;
+}
+
+void moveAllCars() {
+    for (int i = 0; i < carCount; i++) {
+        moveOneCar(&carRow[i], &carCol[i], &carDir[i]);    // &x means "the address of x"
+    }
+}
+
 // ============================================================
 //  5. DRAWING  (pixel (0,0) is the bottom-left of the window; board row 0 is the TOP row)
 // ============================================================
@@ -530,6 +566,9 @@ void Timer(int unused) {
         if (timeLeft <= 0) {
             timeLeft = 0;
             finishGame();
+        }
+        else if (tick % carDelay == 0) {
+            moveAllCars();                             // cars move once every carDelay ticks
         }
     }
     glutPostRedisplay();                               // redraw the window
