@@ -383,9 +383,31 @@ void drawSidePanel() {
     if (taxiColour == TAXI_RED) DrawString(x, 565, "Taxi: Red", cRed);
     else DrawString(x, 565, "Taxi: Yellow", cYellow);
     DrawString(x, 515, "Score: " + Num2Str(score), cWhite);
+    int seconds = timeLeft % 60;
+    string secondsText = Num2Str(seconds);
+    if (seconds < 10) secondsText = "0" + secondsText;     // show 2:05, not 2:5
+    DrawString(x, 480, "Time: " + Num2Str(timeLeft / 60) + ":" + secondsText, cWhite);
+    DrawString(x, 445, "Delivered: " + Num2Str(delivered), cWhite);
+    DrawString(x, 410, "Goal: " + Num2Str(WIN_SCORE) + " points", cLit);
+    if (carrying) {
+        DrawString(x, 350, "Drive to the GREEN", cGreen);
+        DrawString(x, 320, "square, press Space", cGreen);
+    }
+    else {
+        DrawString(x, 350, "Stop next to a", cWhite);
+        DrawString(x, 320, "person, press Space", cWhite);
+    }
     DrawString(x, 260, message, cOrange);
     DrawString(x, 120, "Arrows: drive", cWhite);
     DrawString(x, 90, "Esc: quit", cWhite);
+}
+
+void drawGameOverScreen() {
+    DrawString(380, 520, "TIME IS UP!", cYellow);
+    DrawString(330, 460, playerName + ", your score: " + Num2Str(score), cWhite);
+    if (wonGame) DrawString(400, 400, "YOU WIN!", cGreen);
+    else DrawString(400, 400, "YOU LOSE", cRed);
+    DrawString(330, 270, "Press Enter to play again", cWhite);
 }
 
 // GLUT calls this every time the window must be redrawn
@@ -399,6 +421,7 @@ void GameDisplay() {
         drawObjects();
         drawSidePanel();
     }
+    else if (screen == SCR_OVER) drawGameOverScreen();
     glutSwapBuffers();
 }
 
@@ -453,6 +476,11 @@ void Timer(int unused) {
         tick++;
         if (heldDirection != -1) {                     // keep driving while an arrow key is held
             tryMoveTaxi(dirRow[heldDirection], dirCol[heldDirection]);
+        }
+        timeLeft = GAME_SECONDS - (int)difftime(time(NULL), startTime);
+        if (timeLeft <= 0) {
+            timeLeft = 0;
+            finishGame();
         }
     }
     glutPostRedisplay();                               // redraw the window
