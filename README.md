@@ -1,4 +1,4 @@
-# Rush Hour - Programming Fundamentals (CS07)
+# Rush Hour (Programming Fundamentals CS-07-A Project)
 Ali Raza (260201094) & Muhammad Hamza Zia (260201003) - Section A
 
 Only game.cpp was written/changed. util.cpp, util.h, CImg.h, Makefile and install-libraries.sh are the original starter files.
@@ -29,13 +29,8 @@ To rebuild from scratch: make clean then make.
    ```
    (pacman -Syu may close the window - just open "MSYS2 UCRT64" again and run the second command.)
 4. Go to the project folder. Drive C: is /c, drive D: is /d; put the path in quotes if it has spaces:
-   ```bash
-   cd "/c/Users/Musa Laptop/Desktop/Projects/RushHour"
-   ```
 5. Compile and run:
    ```bash
    g++ -w -o game.exe util.cpp game.cpp -lfreeglut -lglew32 -lopengl32 -lglu32 -lgdi32
    ./game.exe
    ```
-- Sir's rule: only `game.cpp` may be changed. Ask him whether the file must be renamed to `rollno_project.cpp` (the Makefile only builds `game.cpp`).
-- The project is individual: be ready to explain every part of the code in the demo.
