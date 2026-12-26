@@ -12,6 +12,8 @@
 #include <string>
 #include <ctime>
 #include <cstdlib>
+#include <fstream>
+#include <cctype>
 using namespace std;
 
 // ============================================================
@@ -33,6 +35,7 @@ const int GAME_SECONDS = 180;          // 3 minutes
 const int WIN_SCORE = 100;
 const int START_CARS = 3;              // other cars at the start
 const int MAX_CARS = 12;
+const int TOP_SCORES = 5;
 
 // Colours {red, green, blue} from 0.0 to 1.0
 float cWhite[3] = { 1, 1, 1 },        cBlack[3] = { 0, 0, 0 };
@@ -79,6 +82,11 @@ bool wonGame = false;
 int *carRow = NULL, *carCol = NULL, *carDir = NULL, *carColour = NULL, *carNear = NULL;
 int carCount = 0;
 int carDelay = 14;                     // ticks between car moves (smaller = faster)
+// Leaderboard: two arrays of size 5
+string highNames[TOP_SCORES];
+int highScores[TOP_SCORES];
+int highCount = 0;                     // how many entries are filled in (0 on the first run)
+bool madeLeaderboard = false;
 
 // ============================================================
 //  2. HELPER FUNCTIONS
@@ -125,6 +133,76 @@ bool cellIsFree(int r, int c) {
     if (r == taxiRow && c == taxiCol) return false;
     if (carrying && r == destRow && c == destCol) return false;
     if (carAt(r, c) != -1) return false;
+    return true;
+}
+
+// ============================================================
+//  LEADERBOARD (file handling). Scores live in the arrays
+//  highNames[] / highScores[] and are saved in highscores.txt
+// ============================================================
+
+// Sorts from highest to lowest (bubble sort). The names move together with the scores.
+// "names" and "scores" are pointers to the arrays; *(scores + j) is the same as scores[j].
+void sortScores(string *names, int *scores, int count) {
+    for (int i = 0; i < count - 1; i++) {
+        for (int j = 0; j < count - 1 - i; j++) {
+            if (*(scores + j) < *(scores + j + 1)) {
+                int tempScore = *(scores + j);
+                *(scores + j) = *(scores + j + 1);
+                *(scores + j + 1) = tempScore;
+                string tempName = *(names + j);
+                *(names + j) = *(names + j + 1);
+                *(names + j + 1) = tempName;
+            }
+        }
+    }
+}
+
+// Reads highscores.txt. If the file does not exist (first run) the leaderboard stays empty.
+void loadHighScores(string *names, int *scores, int *count) {
+    *count = 0;
+    ifstream file("highscores.txt");
+    if (!file.is_open()) return;
+    string name;
+    int s;
+    while (*count < TOP_SCORES && file >> name >> s) {
+        *(names + *count) = name;
+        *(scores + *count) = s;
+        (*count)++;
+    }
+    file.close();
+    sortScores(names, scores, *count);
+}
+
+// Writes the arrays to highscores.txt (the old content is overwritten)
+void saveHighScores(string *names, int *scores, int count) {
+    ofstream file("highscores.txt");
+    if (!file.is_open()) {
+        cout << "Could not open highscores.txt for writing" << endl;
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        file << *(names + i) << " " << *(scores + i) << endl;
+    }
+    file.close();
+}
+
+// Adds a score to the leaderboard if it is good enough. Returns true if it made the list.
+bool addHighScore(string name, int newScore) {
+    if (highCount < TOP_SCORES) {                       // an empty place is left
+        highNames[highCount] = name;
+        highScores[highCount] = newScore;
+        highCount++;
+    }
+    else if (newScore > highScores[highCount - 1]) {    // replace the lowest score
+        highNames[highCount - 1] = name;
+        highScores[highCount - 1] = newScore;
+    }
+    else {
+        return false;
+    }
+    sortScores(highNames, highScores, highCount);
+    saveHighScores(highNames, highScores, highCount);
     return true;
 }
 
@@ -267,6 +345,7 @@ void startNewGame() {
 // Called when the 3 minutes are over
 void finishGame() {
     wonGame = (score >= WIN_SCORE);
+    madeLeaderboard = addHighScore(playerName, score);
     freeGameMemory();
     screen = SCR_OVER;
 }
