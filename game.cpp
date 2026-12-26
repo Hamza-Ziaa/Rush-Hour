@@ -601,7 +601,41 @@ void drawGameOverScreen() {
     DrawString(330, 460, playerName + ", your score: " + Num2Str(score), cWhite);
     if (wonGame) DrawString(400, 400, "YOU WIN!", cGreen);
     else DrawString(400, 400, "YOU LOSE", cRed);
-    DrawString(330, 270, "Press Enter to play again", cWhite);
+    if (madeLeaderboard) DrawString(350, 340, "You made the leaderboard!", cLit);
+    DrawString(330, 270, "Press Enter for the menu", cWhite);
+}
+
+void drawMenuScreen() {
+    DrawString(380, 560, "RUSH HOUR", cYellow);
+    DrawString(350, 450, "1 - Play game", cWhite);
+    DrawString(350, 400, "2 - Leaderboard", cWhite);
+    DrawString(350, 350, "Esc - Quit", cWhite);
+}
+
+void drawColourScreen() {
+    DrawString(350, 560, "Choose your taxi", cYellow);
+    DrawString(350, 480, "R - Red taxi", cRed);
+    DrawString(350, 430, "Y - Yellow taxi (faster)", cYellow);
+    DrawString(350, 380, "A - Random taxi", cWhite);
+}
+
+void drawNameScreen() {
+    if (taxiColour == TAXI_RED) DrawString(350, 580, "Your taxi is RED", cRed);
+    else DrawString(350, 580, "Your taxi is YELLOW", cYellow);
+    DrawString(350, 500, "Enter your name:", cYellow);
+    DrawString(350, 440, playerName + "_", cWhite);
+    DrawString(350, 370, "Press Enter to start", cWhite);
+}
+
+void drawLeaderboardScreen() {
+    DrawString(370, 580, "TOP 5 SCORES", cYellow);
+    if (highCount == 0) DrawString(370, 480, "No scores yet", cWhite);
+    for (int i = 0; i < highCount; i++) {
+        DrawString(330, 520 - i * 45, Num2Str(i + 1) + ".", cLit);
+        DrawString(380, 520 - i * 45, highNames[i], cWhite);
+        DrawString(600, 520 - i * 45, Num2Str(highScores[i]), cWhite);
+    }
+    DrawString(330, 220, "Press any key to go back", cWhite);
 }
 
 // GLUT calls this every time the window must be redrawn
@@ -616,6 +650,10 @@ void GameDisplay() {
         drawSidePanel();
     }
     else if (screen == SCR_OVER) drawGameOverScreen();
+    else if (screen == SCR_MENU) drawMenuScreen();
+    else if (screen == SCR_COLOUR) drawColourScreen();
+    else if (screen == SCR_NAME) drawNameScreen();
+    else if (screen == SCR_SCORES) drawLeaderboardScreen();
     glutSwapBuffers();
 }
 
