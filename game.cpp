@@ -1,8 +1,8 @@
 // Name: Ali Raza & Muhammad Hamza Zia
 // Student ID: 260201094 & 260201003
-// Section: <Your Section>
+// Section: A
 // ============================================================
-//  RUSH HOUR - Programming Fundamentals (CS07), Fall 2026
+//  RUSH HOUR (Programming Fundamentals CS-07-A)
 //  Pick up passengers, drop them at the GREEN square, avoid
 //  cars and obstacles, and score 100 points in 3 minutes.
 // ============================================================
@@ -697,8 +697,32 @@ void normalKeyDown(unsigned char key, int x, int y) {
         exit(0);
     }
     if (screen == SCR_PLAY && key == ' ') pickUpOrDrop();
+    else if (screen == SCR_MENU) {
+        if (key == '1') screen = SCR_COLOUR;
+        if (key == '2') screen = SCR_SCORES;
+    }
+    else if (screen == SCR_SCORES) {
+        screen = SCR_MENU;                             // any key goes back
+    }
+    else if (screen == SCR_COLOUR) {
+        if (key == 'r' || key == 'R') taxiColour = TAXI_RED;
+        else if (key == 'y' || key == 'Y') taxiColour = TAXI_YELLOW;
+        else if (key == 'a' || key == 'A') taxiColour = randomBelow(2);    // random: 0 or 1
+        else return;                                   // some other key: stay on this screen
+        playerName = "";
+        screen = SCR_NAME;
+    }
+    else if (screen == SCR_NAME) {
+        if (key == 13 && playerName.length() > 0) startNewGame();          // Enter
+        else if ((key == 8 || key == 127) && playerName.length() > 0) {    // Backspace
+            playerName.erase(playerName.length() - 1);
+        }
+        else if (playerName.length() < 10 && (isalnum(key) || key == '_')) {
+            playerName += (char)key;                   // letters, digits and _ only
+        }
+    }
     else if (screen == SCR_OVER && key == 13) {
-        startNewGame();                                // play again
+        screen = SCR_MENU;
     }
 }
 
@@ -724,6 +748,7 @@ void Timer(int unused) {
 
 int main(int argc, char* argv[]) {
     InitRandomizer();                                  // different random numbers every run
+    loadHighScores(highNames, highScores, &highCount);
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
     glutInitWindowPosition(40, 20);
@@ -738,7 +763,7 @@ int main(int argc, char* argv[]) {
     glutSpecialUpFunc(specialKeyUp);
     glutTimerFunc(TICK_MS, Timer, 0);
 
-    startNewGame();                                    // no menu yet: start playing at once
+    screen = SCR_MENU;                                 // start at the menu
     glutMainLoop();
     return 0;
 }
